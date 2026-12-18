@@ -1,1 +1,56 @@
+name: Build APK
 
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kodları indir
+        uses: actions/checkout@v4
+
+      - name: ZIP'i aç
+        run: unzip -q bal-kmera-*.zip -d project_src
+
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: APK derle
+        run: |
+          if [ -f "project_src/build.gradle.kts" ]; then
+            WORKDIR="project_src"
+          else
+            WORKDIR=$(dirname "$(find project_src -maxdepth 3 -name 'build.gradle.kts' | head -n 1)")
+          fi
+          echo "Çalışma klasörü: $WORKDIR"
+
+          if [ ! -f "$WORKDIR/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$WORKDIR/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          gradle -p "$WORKDIR" assembleDebug
+
+      - name: APK'yı yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bal-kmera-apk
+          path: "**/app/build/outputs/apk/debug/*.apk"
+          
